@@ -4,22 +4,22 @@ const ApiError=require('../utils/ApiError.js')
 
 async function authMiddleware(req, res, next) {
     try {
-        //Get token from cookies
+       
         const token = req.cookies?.token;
 
         if (!token) {
             throw new ApiError(401, "Unauthorized: Please login first");
         }
 
-        //  Verify JWT token
+        
         const decodedToken = jwt.verify(
             token,
             process.env.SCERET_TOKEN
             
         );
-        // console.log(decodedToken)
+       
 
-        // Find logged-in user
+        
         const user = await UserModel.findById(decodedToken.id)
             .select("-password");   
 
@@ -30,7 +30,7 @@ async function authMiddleware(req, res, next) {
         // Attach user to request
         req.user = user;
 
-        // 5. Move to next middleware/controller
+        
         next();
 
     } catch (error) {

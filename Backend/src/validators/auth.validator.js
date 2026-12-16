@@ -3,6 +3,11 @@ const { body, validationResult } = require("express-validator");
 
 // Signup validation
 const signupValidator = [
+    body("username")
+        .trim()
+        .notEmpty()
+        .withMessage("Username is required"),
+
     body("email")
         .trim()
         .notEmpty()
@@ -13,14 +18,8 @@ const signupValidator = [
     body("password")
         .notEmpty()
         .withMessage("Password is required")
-        .isLength({ min: 8 })
-        .withMessage("Password must contain at least 8 characters")
-        .matches(/[A-Z]/)
-        .withMessage("Password must contain an uppercase letter")
-        .matches(/[a-z]/)
-        .withMessage("Password must contain a lowercase letter")
-        .matches(/[0-9]/)
-        .withMessage("Password must contain a number")
+        .isLength({ min: 6 })
+        .withMessage("Password must contain at least 6 characters")
 ];
 
 // Login validation
@@ -34,7 +33,6 @@ const loginValidator = [
 
     body("password")
         .notEmpty()
-        .withMessage("Password is required")
         .withMessage("Password is required")
 ];
 
@@ -51,7 +49,7 @@ const validate = (req, res, next) => {
             }))
         });
     }
-    
+
     next();
 };
 
