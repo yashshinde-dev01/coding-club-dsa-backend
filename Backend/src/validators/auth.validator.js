@@ -1,8 +1,8 @@
 
-import { body, validationResult } from "express-validator";
+const { body, validationResult } = require("express-validator");
 
 // Signup validation
-export const signupValidator = [
+const signupValidator = [
     body("email")
         .trim()
         .notEmpty()
@@ -24,7 +24,7 @@ export const signupValidator = [
 ];
 
 // Login validation
-export const loginValidator = [
+const loginValidator = [
     body("email")
         .trim()
         .notEmpty()
@@ -35,10 +35,11 @@ export const loginValidator = [
     body("password")
         .notEmpty()
         .withMessage("Password is required")
+        .withMessage("Password is required")
 ];
 
 // Middleware to check validation errors
-export const validate = (req, res, next) => {
+const validate = (req, res, next) => {
     const errors = validationResult(req);
 
     if (!errors.isEmpty()) {
@@ -50,6 +51,12 @@ export const validate = (req, res, next) => {
             }))
         });
     }
-
+    
     next();
+};
+
+module.exports = {
+    signupValidator,
+    loginValidator,
+    validate
 };

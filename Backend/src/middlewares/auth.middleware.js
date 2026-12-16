@@ -1,4 +1,3 @@
-
 const jwt=require('jsonwebtoken')
 const UserModel=require('../models/user.models.js')
 const ApiError=require('../utils/ApiError.js')
