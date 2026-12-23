@@ -5,7 +5,7 @@ const bcrypt = require("bcrypt");
 
 async function registerUser(req, res, next) {
   try {
-    const { username, email, password, role = "user" } = req.body;
+    const { username, email, password } = req.body;
 
     if (!username || !email || !password) {
       throw new ApiError(400, "All fields are required");
@@ -17,13 +17,13 @@ async function registerUser(req, res, next) {
     if (UserExist) {
       throw new ApiError(409, "Username or Email already exists");
     }
-    
+
     const hash = await bcrypt.hash(password, 11);
     const user = await UserModel.create({
       username,
       email,
       password: hash,
-      role,
+      role: "user",
     });
 
     const token = jwt.sign(
@@ -33,11 +33,16 @@ async function registerUser(req, res, next) {
       },
       process.env.SCERET_TOKEN,
       {
-        expiresIn:"30d",
-      }
+        expiresIn: "30d",
+      },
     );
 
-    res.cookie("token", token);
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
 
     res.status(201).json({
       message: "user created succesfully",
@@ -77,11 +82,16 @@ async function LoginUser(req, res, next) {
       },
       process.env.SCERET_TOKEN,
       {
-        expiresIn:"30d",
-      }
+        expiresIn: "30d",
+      },
     );
 
-    res.cookie("token", token);
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
 
     res.status(200).json({
       message: "user LogeedIn successfully",
@@ -93,11 +103,18 @@ async function LoginUser(req, res, next) {
       },
     });
   } catch (err) {
-    next(err);
+    if (err.code === 11000) {
+      return next(new ApiError(409, "Username or email already exists"));
+    }
+    next(err)
   }
 }
 async function logoutUser(req, res) {
-  res.clearCookie("token");
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+  });
   res.status(200).json({ message: "User Logout Sucessfully" });
 }
 
