@@ -54,7 +54,11 @@ async function registerUser(req, res, next) {
       },
     });
   } catch (err) {
-    next(err);
+    if (err.code === 11000) {
+      return next(new ApiError(409, "Username or email already exists"));
+    }
+
+    return next(err);
   }
 }
 async function LoginUser(req, res, next) {
@@ -103,10 +107,7 @@ async function LoginUser(req, res, next) {
       },
     });
   } catch (err) {
-    if (err.code === 11000) {
-      return next(new ApiError(409, "Username or email already exists"));
-    }
-    next(err)
+    next(err);
   }
 }
 async function logoutUser(req, res) {

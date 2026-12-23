@@ -11,6 +11,7 @@ const questionSchema = new mongoose.Schema(
     description: {
       type: String,
       required: true,
+      trim:true
     },
 
     difficulty: {
@@ -22,11 +23,18 @@ const questionSchema = new mongoose.Schema(
     topic: {
       type: String,
       required: true,
+      trim:true
     },
 
     day: {
       type: Number,
+      min: 1,
+      max: 50,
       required: true,
+      validate: {
+        validator: Number.isInteger,
+        message: "Day must be an integer",
+      },
     },
 
     platform: {
@@ -37,6 +45,8 @@ const questionSchema = new mongoose.Schema(
 
     problemLink: {
       type: String,
+      unique: true,
+      trim: true,
       required: true,
     },
 
@@ -50,7 +60,7 @@ const questionSchema = new mongoose.Schema(
       default: true,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 const QuestionModel = mongoose.model("Question", questionSchema);
