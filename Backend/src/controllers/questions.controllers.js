@@ -1,5 +1,7 @@
 const QuestionModel = require("../models/questions.models");
 const ApiError = require("../utils/ApiError");
+const getCurrentDay = require("../utils/getCurrentDay");
+const validateObjectId = require("../utils/validateObjectId");
 
 function isValidUrl(value) {
   try {
@@ -10,6 +12,9 @@ function isValidUrl(value) {
     return false;
   }
 }
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+} // this makes regex treat those special charcter ko normal charcter text mai covert karata hai
 async function uploadquestions(req, res, next) {
   try {
     const {
@@ -23,53 +28,78 @@ async function uploadquestions(req, res, next) {
       problemLink,
     } = req.body;
 
+    const cleanTitle = title?.trim();
+    const cleanDescription = description?.trim();
+    const cleanTopic = topic?.trim();
+    const cleanPlatform = platform?.trim();
+    const cleanProblemLink = problemLink?.trim();
+
     if (
-      !title ||
-      !description ||
+      !cleanTitle ||
+      !cleanDescription ||
       !difficulty ||
-      !topic ||
-      !problemLink ||
+      !cleanTopic ||
+      !cleanProblemLink ||
       !questionType ||
-      !platform ||
+      !cleanPlatform ||
       day === undefined ||
       day === null
     ) {
       throw new ApiError(400, "All fields are required");
     }
-    if (questionType !== "compulsory" && questionType !== "optional") {
-      throw new ApiError(400, "Invalid question Type");
+
+    const validDifficulty = ["Easy", "Medium", "Hard"];
+
+    if (!validDifficulty.includes(difficulty)) {
+      throw new ApiError(400, "Invalid difficulty");
     }
-    if (!isValidUrl(problemLink)) {
+
+    const validPlatforms = ["LeetCode", "GFG", "CodeStudio", "Other"];
+
+    if (!validPlatforms.includes(cleanPlatform)) {
+      throw new ApiError(400, "Invalid platform");
+    }
+
+    if (!["compulsory", "optional"].includes(questionType)) {
+      throw new ApiError(400, "Invalid question type");
+    }
+
+    if (!isValidUrl(cleanProblemLink)) {
       throw new ApiError(400, "Please provide a valid problem URL");
     }
 
     if (!Number.isInteger(Number(day)) || Number(day) < 1 || Number(day) > 50) {
       throw new ApiError(400, "Day must be an integer between 1 and 50");
     }
-    const QueExist = await QuestionModel.findOne({ problemLink });
 
-    if (QueExist) {
-      throw new ApiError(409, "Question already exist");
+    const queExist = await QuestionModel.findOne({
+      problemLink: cleanProblemLink,
+    });
+
+    if (queExist) {
+      throw new ApiError(409, "Question already exists");
     }
 
     const quedb = await QuestionModel.create({
-      title: title,
-      topic: topic,
-      description: description,
-      difficulty: difficulty,
-      day: day,
-      questionType: questionType,
-      platform: platform,
-      problemLink: problemLink,
+      title: cleanTitle,
+      description: cleanDescription,
+      difficulty,
+      topic: cleanTopic,
+      day: Number(day),
+      questionType,
+      platform: cleanPlatform,
+      problemLink: cleanProblemLink,
     });
-    res.status(201).json({
-      message: "question created/upload scucessfully",
-      quedb,
+
+    return res.status(201).json({
+      success: true,
+      message: "Question created successfully",
+      data: quedb,
     });
   } catch (err) {
     if (err.code === 11000) {
       return next(
-        new ApiError(409, "A compulsory question already exists for this day"),
+        new ApiError(409, "Duplicate question: this value already exists"),
       );
     }
 
@@ -79,22 +109,7 @@ async function uploadquestions(req, res, next) {
 
 async function getAllQuestions(req, res, next) {
   try {
-    const today = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-    
-
-    const startDate = new Date("2027-01-01T00:00:00Z");
-    const currentDate = new Date(`${today}T00:00:00Z`);
-
-    const daysElapsed = Math.floor(
-      (currentDate - startDate) / (1000 * 60 * 60 * 24)
-    );
-
-    const currentDay = Math.min(daysElapsed + 1, 50);
+    const currentDay = getCurrentDay();
 
     const questions = await QuestionModel.find({
       isActive: true,
@@ -114,7 +129,9 @@ async function getAllQuestions(req, res, next) {
 async function getQuestionById(req, res, next) {
   try {
     const queId = req.params.queId;
-
+    if (!validateObjectId(queId)) {
+      throw new ApiError(400, "invalid question Id");
+    }
     const que = await QuestionModel.findById(queId);
 
     if (!que || !que.isActive) {
@@ -122,22 +139,7 @@ async function getQuestionById(req, res, next) {
     }
 
     // Get today's date in Indian timezone
-    const today = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-
-
-    const startDate = new Date("2027-01-01T00:00:00Z");
-    const currentDate = new Date(`${today}T00:00:00Z`);
-
-    const daysElapsed = Math.floor(
-      (currentDate - startDate) / (1000 * 60 * 60 * 24)
-    );
-
-    const currentDay = Math.min(daysElapsed + 1, 50);
+    const currentDay = getCurrentDay();
 
     if (que.day > currentDay) {
       throw new ApiError(403, "This question's day is not unlocked yet");
@@ -156,19 +158,47 @@ async function updateQuestionbyId(req, res, next) {
   try {
     const queId = req.params.queId;
 
-    const existid = await QuestionModel.findById(queId);
-
-    if (!existid) {
-      throw new ApiError(404, "Question not found you can't update ");
+    if (!validateObjectId(queId)) {
+      throw new ApiError(400, "invalid question Id");
     }
+
+    const allowedFields = [
+      "title",
+      "description",
+      "difficulty",
+      "topic",
+      "day",
+      "questionType",
+      "platform",
+      "problemLink",
+    ];
+
+    const updateData = {};
+
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        updateData[field] = req.body[field];
+      }
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      throw new ApiError(400, "No valid fields provided for update");
+    }
+
     const updateQue = await QuestionModel.findByIdAndUpdate(
       queId,
-      { $set: req.body },
+      { $set: updateData },
       { new: true, runValidators: true },
     );
-    res.status(200).json({
-      message: "question update succesfully",
-      updateQue,
+
+    if (!updateQue) {
+      throw new ApiError(404, "Question not found");
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Question updated successfully",
+      data: updateQue,
     });
   } catch (err) {
     next(err);
@@ -178,7 +208,15 @@ async function deleteQuestionById(req, res, next) {
   try {
     const queId = req.params.queId;
 
-    const deletedQuestion = await QuestionModel.findByIdAndDelete(queId);
+    if (!validateObjectId(queId)) {
+      throw new ApiError(400, "invalid question Id");
+    }
+
+    const deletedQuestion = await QuestionModel.findByIdAndUpdate(
+      queId,
+      { $set: { isActive: false } },
+      { new: true },
+    );
 
     if (!deletedQuestion) {
       throw new ApiError(404, "Question not found");
@@ -201,22 +239,7 @@ async function getQuestionByday(req, res, next) {
       throw new ApiError(400, "Invalid day number");
     }
 
-    const today = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-    
-
-    const startDate = new Date("2027-01-01T00:00:00Z");
-
-    const currentDate = new Date(`${today}T00:00:00Z`);
-
-    const daysElapsed = Math.floor(
-      (currentDate - startDate) / (1000 * 60 * 60 * 24),
-    );
-    const currentDay = Math.min(daysElapsed + 1, 50);
+    const currentDay = getCurrentDay();
 
     if (day > currentDay) {
       throw new ApiError(403, "This day is not unlocked yet");
@@ -241,9 +264,10 @@ async function getQuestionByday(req, res, next) {
     next(err);
   }
 }
+
 async function filterQueByTopic(req, res, next) {
   try {
-    const topic = req.query.topic;
+    const topic = req.query.topic?.trim();
 
     if (!topic) {
       return res.status(400).json({
@@ -251,25 +275,11 @@ async function filterQueByTopic(req, res, next) {
       });
     }
 
-    const today = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-
-    const startDate = new Date("2027-01-01T00:00:00Z");
-    const currentDate = new Date(`${today}T00:00:00Z`);
-
-    const daysElapsed = Math.floor(
-      (currentDate - startDate) / (1000 * 60 * 60 * 24)
-    );
-
-    const currentDay = Math.min(daysElapsed + 1, 50);
+    const currentDay = getCurrentDay();
 
     const topicQue = await QuestionModel.find({
       topic: {
-        $regex: `^${topic}$`,
+        $regex: `^${escapeRegex(topic)}$`,
         $options: "i",
       },
       isActive: true,
@@ -290,7 +300,7 @@ async function filterQueByTopic(req, res, next) {
 }
 async function filterQueByDifficulty(req, res, next) {
   try {
-    const difficulty = req.query.difficulty;
+    const difficulty = req.query.difficulty?.trim();
 
     if (!difficulty) {
       return res.status(400).json({
@@ -308,22 +318,7 @@ async function filterQueByDifficulty(req, res, next) {
       });
     }
 
-    // Get current date in Indian timezone
-    const today = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-
-    const startDate = new Date("2027-01-01T00:00:00Z");
-    const currentDate = new Date(`${today}T00:00:00Z`);
-
-    const daysElapsed = Math.floor(
-      (currentDate - startDate) / (1000 * 60 * 60 * 24)
-    );
-
-    const currentDay = Math.min(daysElapsed + 1, 50);
+    const currentDay = getCurrentDay();
 
     // Fetch only unlocked questions
     const questions = await QuestionModel.find({

@@ -31,7 +31,7 @@ async function authMiddleware(req, res, next) {
         req.user = user;
 
         
-        next();
+        return next();
 
     } catch (error) {
         if (error instanceof jwt.JsonWebTokenError ||
@@ -39,7 +39,7 @@ async function authMiddleware(req, res, next) {
             return next(new ApiError(401, "Invalid or expired token"));
         }
 
-        next(error);
+        return next(error);
     }
 }
 
