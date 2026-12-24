@@ -11,7 +11,7 @@ const questionSchema = new mongoose.Schema(
     description: {
       type: String,
       required: true,
-      trim:true
+      trim: true,
     },
 
     difficulty: {
@@ -23,7 +23,7 @@ const questionSchema = new mongoose.Schema(
     topic: {
       type: String,
       required: true,
-      trim:true
+      trim: true,
     },
 
     day: {
@@ -35,6 +35,11 @@ const questionSchema = new mongoose.Schema(
         validator: Number.isInteger,
         message: "Day must be an integer",
       },
+    },
+    questionType: {
+      type: String,
+      enum: ["compulsory", "optional"],
+      required: true,
     },
 
     platform: {
@@ -61,6 +66,16 @@ const questionSchema = new mongoose.Schema(
     },
   },
   { timestamps: true },
+);
+questionSchema.index(
+  { day: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      questionType: "compulsory",
+      isActive: true,
+    },
+  },
 );
 
 const QuestionModel = mongoose.model("Question", questionSchema);

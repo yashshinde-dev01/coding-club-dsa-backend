@@ -18,19 +18,26 @@ async function uploadquestions(req, res, next) {
       difficulty,
       topic,
       day,
+      questionType,
+      platform,
       problemLink,
     } = req.body;
 
     if (
-      !title||
+      !title ||
       !description ||
       !difficulty ||
       !topic ||
       !problemLink ||
+      !questionType ||
+      !platform ||
       day === undefined ||
       day === null
     ) {
       throw new ApiError(400, "All fields are required");
+    }
+    if (questionType !== "compulsory" && questionType !== "optional") {
+      throw new ApiError(400, "Invalid question Type");
     }
     if (!isValidUrl(problemLink)) {
       throw new ApiError(400, "Please provide a valid problem URL");
@@ -39,7 +46,7 @@ async function uploadquestions(req, res, next) {
     if (!Number.isInteger(Number(day)) || Number(day) < 1 || Number(day) > 50) {
       throw new ApiError(400, "Day must be an integer between 1 and 50");
     }
-    const QueExist = await QuestionModel.findOne({problemLink});
+    const QueExist = await QuestionModel.findOne({ problemLink });
 
     if (QueExist) {
       throw new ApiError(409, "Question already exist");
@@ -51,6 +58,8 @@ async function uploadquestions(req, res, next) {
       description: description,
       difficulty: difficulty,
       day: day,
+      questionType: questionType,
+      platform: platform,
       problemLink: problemLink,
     });
     res.status(201).json({
@@ -58,18 +67,48 @@ async function uploadquestions(req, res, next) {
       quedb,
     });
   } catch (err) {
+    if (err.code === 11000) {
+      return next(
+        new ApiError(409, "A compulsory question already exists for this day"),
+      );
+    }
+
     next(err);
   }
 }
 
 async function getAllQuestions(req, res, next) {
-  const questions = await QuestionModel.find({
-    isActive: true,
-  });
-  res.status(200).json({
-    message: "all questions feached succesfully",
-    questions,
-  });
+  try {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    
+
+    const startDate = new Date("2027-01-01T00:00:00Z");
+    const currentDate = new Date(`${today}T00:00:00Z`);
+
+    const daysElapsed = Math.floor(
+      (currentDate - startDate) / (1000 * 60 * 60 * 24)
+    );
+
+    const currentDay = Math.min(daysElapsed + 1, 50);
+
+    const questions = await QuestionModel.find({
+      isActive: true,
+      day: { $lte: currentDay },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "All accessible questions fetched successfully",
+      questions,
+    });
+  } catch (err) {
+    next(err);
+  }
 }
 
 async function getQuestionById(req, res, next) {
@@ -78,8 +117,30 @@ async function getQuestionById(req, res, next) {
 
     const que = await QuestionModel.findById(queId);
 
-    if (!que) {
+    if (!que || !que.isActive) {
       throw new ApiError(404, "Question not found");
+    }
+
+    // Get today's date in Indian timezone
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+
+    const startDate = new Date("2027-01-01T00:00:00Z");
+    const currentDate = new Date(`${today}T00:00:00Z`);
+
+    const daysElapsed = Math.floor(
+      (currentDate - startDate) / (1000 * 60 * 60 * 24)
+    );
+
+    const currentDay = Math.min(daysElapsed + 1, 50);
+
+    if (que.day > currentDay) {
+      throw new ApiError(403, "This question's day is not unlocked yet");
     }
 
     return res.status(200).json({
@@ -135,18 +196,44 @@ async function deleteQuestionById(req, res, next) {
 async function getQuestionByday(req, res, next) {
   try {
     const day = Number(req.params.day);
+
+    if (!Number.isInteger(day) || day < 1 || day > 50) {
+      throw new ApiError(400, "Invalid day number");
+    }
+
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    
+
+    const startDate = new Date("2027-01-01T00:00:00Z");
+
+    const currentDate = new Date(`${today}T00:00:00Z`);
+
+    const daysElapsed = Math.floor(
+      (currentDate - startDate) / (1000 * 60 * 60 * 24),
+    );
+    const currentDay = Math.min(daysElapsed + 1, 50);
+
+    if (day > currentDay) {
+      throw new ApiError(403, "This day is not unlocked yet");
+    }
+
     const que = await QuestionModel.find({
       day: day,
       isActive: true,
     });
     if (que.length === 0) {
       return res.status(200).json({
-        sucess: true,
+        success: true,
         message: "No active question available for this day",
         data: [],
       });
     }
-    res.status(200).json({
+    return res.status(200).json({
       message: `this is your que for ${day} day`,
       data: que,
     });
@@ -157,25 +244,44 @@ async function getQuestionByday(req, res, next) {
 async function filterQueByTopic(req, res, next) {
   try {
     const topic = req.query.topic;
+
     if (!topic) {
       return res.status(400).json({
         message: "topic is required!",
       });
     }
+
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const startDate = new Date("2027-01-01T00:00:00Z");
+    const currentDate = new Date(`${today}T00:00:00Z`);
+
+    const daysElapsed = Math.floor(
+      (currentDate - startDate) / (1000 * 60 * 60 * 24)
+    );
+
+    const currentDay = Math.min(daysElapsed + 1, 50);
+
     const topicQue = await QuestionModel.find({
       topic: {
         $regex: `^${topic}$`,
         $options: "i",
       },
       isActive: true,
+      day: { $lte: currentDay },
     });
-    if (topicQue.length === 0) {
-      return res.status(200).json({
-        message: "no questions are realted to this topic",
-      });
-    }
-    res.status(200).json({
-      message: "get your question topic wise",
+
+    return res.status(200).json({
+      success: true,
+      message:
+        topicQue.length === 0
+          ? "No questions are related to this topic"
+          : "Questions fetched successfully",
       topicQue,
     });
   } catch (err) {
@@ -202,9 +308,28 @@ async function filterQueByDifficulty(req, res, next) {
       });
     }
 
+    // Get current date in Indian timezone
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const startDate = new Date("2027-01-01T00:00:00Z");
+    const currentDate = new Date(`${today}T00:00:00Z`);
+
+    const daysElapsed = Math.floor(
+      (currentDate - startDate) / (1000 * 60 * 60 * 24)
+    );
+
+    const currentDay = Math.min(daysElapsed + 1, 50);
+
+    // Fetch only unlocked questions
     const questions = await QuestionModel.find({
       difficulty: difficulty,
       isActive: true,
+      day: { $lte: currentDay },
     });
 
     return res.status(200).json({
