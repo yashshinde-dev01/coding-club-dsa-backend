@@ -1,19 +1,30 @@
-const express=require('express')
 
-const {registerUser,logoutUser,LoginUser}=require('../controllers/auth.controllers')
+const express = require('express');
 
-const {loginLimiter }=require('../middlewares/rateLimit.middleware')
+const {
+    registerUser,
+    logoutUser,
+    LoginUser,
+    getCurrentUser
+} = require('../controllers/auth.controllers');
 
-const router=express.Router()
+const authMiddleware = require('../middlewares/auth.middleware');
+const { loginLimiter } = require('../middlewares/rateLimit.middleware');
 
-const {  signupValidator,
+const router = express.Router();
+
+const {
+    signupValidator,
     loginValidator,
-    validate} =require('../validators/auth.validator')
+    validate
+} = require('../validators/auth.validator');
 
-router.post('/register',signupValidator,validate,registerUser);
+router.post('/register', signupValidator, validate, registerUser);
 
-router.post('/login',loginLimiter,loginValidator,validate,LoginUser);
+router.post('/login', loginLimiter, loginValidator, validate, LoginUser);
 
-router.post('/logout',logoutUser)
+router.post('/logout', logoutUser);
 
-module.exports=router
+router.get('/me', authMiddleware, getCurrentUser);
+
+module.exports = router;

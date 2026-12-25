@@ -125,6 +125,19 @@ async function getAllQuestions(req, res, next) {
     next(err);
   }
 }
+async function getRoadmapStatus(req, res, next) {
+  try {
+    const currentDay = getCurrentDay();
+
+    return res.status(200).json({
+      success: true,
+      currentDay,
+      totalDays: 50,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
 
 async function getQuestionById(req, res, next) {
   try {
@@ -349,4 +362,5 @@ module.exports = {
   getQuestionByday,
   filterQueByTopic,
   filterQueByDifficulty,
+  getRoadmapStatus
 };

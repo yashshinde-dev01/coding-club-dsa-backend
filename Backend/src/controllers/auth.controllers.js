@@ -118,5 +118,15 @@ async function logoutUser(req, res) {
   });
   res.status(200).json({ message: "User Logout Sucessfully" });
 }
+async function getCurrentUser(req, res) {
+  res.status(200).json({
+    user: {
+      id: req.user._id,
+      username: req.user.username,
+      email: req.user.email,
+      role: req.user.role,
+    },
+  });
+}
 
-module.exports = { registerUser, LoginUser, logoutUser };
+module.exports = { registerUser, LoginUser, logoutUser ,getCurrentUser};
