@@ -1,6 +1,7 @@
 const ProgressModel = require("../models/progress.models");
 const QuestionModel = require("../models/questions.models");
-const getCurrentDay=require('../utils/getCurrentDay')
+const getCurrentDay = require("../utils/getCurrentDay");
+const calculateStreak = require("../utils/calculateStreak");
 
 const ApiError = require("../utils/ApiError");
 
@@ -15,7 +16,7 @@ async function createprogess(req, res, next) {
       throw new ApiError(404, "Question not exist");
     }
 
-    const currentDay=getCurrentDay()
+    const currentDay = getCurrentDay();
 
     if (queExist.day > currentDay) {
       throw new ApiError(403, "This question's day is not unlocked yet");
@@ -59,6 +60,7 @@ async function createprogess(req, res, next) {
   }
 }
 
+
 async function getprogress(req, res, next) {
   try {
     const userId = req.user._id;
@@ -69,10 +71,15 @@ async function getprogress(req, res, next) {
       countedInProgress: true,
     }).populate("questionId", "title difficulty topic day");
 
+    const { currentStreak, longestStreak } =
+      calculateStreak(progress);
+
     const solvedCount = progress.length;
     const totalQuestions = 50;
 
-    const percentage = Math.round((solvedCount / totalQuestions) * 100);
+    const percentage = Math.round(
+      (solvedCount / totalQuestions) * 100
+    );
 
     return res.status(200).json({
       message: "Progress fetched successfully",
@@ -80,6 +87,8 @@ async function getprogress(req, res, next) {
         solvedCount,
         totalQuestions,
         percentage,
+        currentStreak,
+        longestStreak,
         solvedQuestions: progress,
       },
     });
@@ -87,5 +96,6 @@ async function getprogress(req, res, next) {
     return next(err);
   }
 }
+
 
 module.exports = { createprogess, getprogress };
