@@ -39,8 +39,8 @@ async function registerUser(req, res, next) {
 
     res.cookie("token", token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "none",
+      secure: true,
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
 
@@ -92,8 +92,8 @@ async function LoginUser(req, res, next) {
 
     res.cookie("token", token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "none",
+      secure: true,
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
 
@@ -113,8 +113,8 @@ async function LoginUser(req, res, next) {
 async function logoutUser(req, res) {
   res.clearCookie("token", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    sameSite: "none",
+    secure: true,
   });
   res.status(200).json({ message: "User Logout Sucessfully" });
 }
@@ -129,4 +129,4 @@ async function getCurrentUser(req, res) {
   });
 }
 
-module.exports = { registerUser, LoginUser, logoutUser ,getCurrentUser};
+module.exports = { registerUser, LoginUser, logoutUser, getCurrentUser };
