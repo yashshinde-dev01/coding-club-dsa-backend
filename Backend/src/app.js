@@ -6,6 +6,8 @@ const authrouter = require('../src/router/auth.route');
 const { errorHandler } = require('../src/middlewares/error.middleware');
 const questionrouter = require('../src/router/questions.route');
 const progressrouter = require('../src/router/progess.route');
+const { auth } = require('express-openid-connect');
+const { handleAuth0Callback } = require('../src/controllers/auth.controllers');
 
 const app = express();
 
@@ -13,6 +15,27 @@ const allowedOrigins = [
     'http://localhost:5173',
     'https://coding-club-dsa-frontend.vercel.app'
 ];
+
+app.use(express.json());
+app.use(CookieParser());
+
+const auth0Config = {
+    authRequired: false,
+    auth0Logout: true,
+    secret: process.env.AUTH0_SESSION_SECRET,
+    baseURL: process.env.AUTH0_BASE_URL,
+    clientID: process.env.AUTH0_CLIENT_ID,
+    clientSecret: process.env.AUTH0_CLIENT_SECRET,
+    issuerBaseURL: `https://${process.env.AUTH0_DOMAIN}`,
+    afterCallback: handleAuth0Callback,
+    routes: {
+        login: false,
+        logout: '/oauth/logout',
+        callback: '/api/auth/callback'
+    }
+};
+
+app.use(auth(auth0Config));
 
 app.use(cors({
     origin: function (origin, callback) {
@@ -25,8 +48,15 @@ app.use(cors({
     credentials: true
 }));
 
-app.use(express.json());
-app.use(CookieParser());
+app.get('/oauth/login', async (req, res, next) => {
+    try {
+        await res.oidc.login({
+            returnTo: process.env.FRONTEND_URL
+        });
+    } catch (error) {
+        next(error);
+    }
+});
 
 app.use('/api/auth', authrouter);
 app.use('/api/questions', questionrouter);
