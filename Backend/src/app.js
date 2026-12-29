@@ -37,6 +37,11 @@ const auth0Config = {
 
 app.use(auth(auth0Config));
 
+app.use((err, req, res, next) => {
+    console.error("AUTH ERROR:", err);
+    next(err);
+});
+
 app.use(cors({
     origin: function (origin, callback) {
         if (!origin || allowedOrigins.includes(origin)) {
@@ -48,15 +53,35 @@ app.use(cors({
     credentials: true
 }));
 
+
 app.get('/oauth/login', async (req, res, next) => {
     try {
         await res.oidc.login({
-            returnTo: process.env.FRONTEND_URL
+            returnTo: process.env.FRONTEND_URL,
+            authorizationParams: {
+                prompt: 'select_account',
+                
+            }
         });
     } catch (error) {
         next(error);
     }
 });
+// app.get('/oauth/login', async (req, res, next) => {
+//     try {
+//         await res.oidc.login({
+//             returnTo: process.env.FRONTEND_URL,
+//             authorizationParams: {
+                // connection: 'google-oauth2',
+//                 prompt: 'select_account',
+//                 max_age: 0
+//             }
+//         });
+//     } catch (error) {
+//         next(error);
+//     }
+// });
+
 
 app.use('/api/auth', authrouter);
 app.use('/api/questions', questionrouter);

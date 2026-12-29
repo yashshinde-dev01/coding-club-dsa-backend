@@ -134,61 +134,116 @@ async function getCurrentUser(req, res) {
     },
   });
 }
+
 async function handleAuth0Callback(req, res, session) {
   const profile = req.oidc.user;
 
-  // Verify Auth0 identity
+  // 1. Verify Auth0 identity
   if (!profile || !profile.sub) {
     throw new ApiError(401, "Invalid Google identity");
   }
 
-  // Only accept verified email addresses
+  // 2. Accept only verified email addresses
   if (!profile.email || profile.email_verified !== true) {
     throw new ApiError(403, "Please verify your Google email");
   }
 
-  // Find existing Google account
+  // 3. Normalize email
+  const email = profile.email.toLowerCase().trim();
+
+  // 4. First check whether this Google identity
+  // is already linked to an account
   let user = await UserModel.findOne({
     auth0Id: profile.sub,
   });
 
-  // Create a new MongoDB user if this is the first login
   if (!user) {
-    const email = profile.email.toLowerCase().trim();
+    // Case-insensitive email lookup
+    const escapedEmail = email.replace(
+      /[.*+?^${}()|[\]\\]/g,
+      "\\$&"
+    );
 
-    // Never automatically link accounts using email alone
-    const existingUser = await UserModel.findOne({ email });
+    const existingUser = await UserModel.findOne({
+      email: {
+        $regex: `^${escapedEmail}$`,
+        $options: "i",
+      },
+    });
 
     if (existingUser) {
-      throw new ApiError(
-        409,
-        "An account with this email already exists. Please use the account-linking process."
+      // Never overwrite a different linked identity
+      if (
+        existingUser.auth0Id &&
+        existingUser.auth0Id !== profile.sub
+      ) {
+        throw new ApiError(
+          409,
+          "This account is already linked to another Google identity."
+        );
+      }
+
+      // 5. Link Google identity to existing account
+      // Only update auth0Id. Preserve all other fields.
+      user = await UserModel.findOneAndUpdate(
+        {
+          _id: existingUser._id,
+          $or: [
+            { auth0Id: { $exists: false } },
+            { auth0Id: null },
+            { auth0Id: "" },
+          ],
+        },
+        {
+          $set: {
+            auth0Id: profile.sub,
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+        }
       );
+
+      // Handle a simultaneous login/link request
+      if (!user) {
+        user = await UserModel.findOne({
+          auth0Id: profile.sub,
+        });
+
+        if (!user) {
+          throw new ApiError(
+            409,
+            "Account linking conflict. Please try again."
+          );
+        }
+      }
+    } else {
+      // 6. No existing account: create a new student
+      const baseUsername =
+        email
+          .split("@")[0]
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "") || "user";
+
+      let username = baseUsername;
+      let counter = 2;
+
+      while (await UserModel.findOne({ username })) {
+        username = `${baseUsername}${counter}`;
+        counter++;
+      }
+
+      user = await UserModel.create({
+        username,
+        email,
+        auth0Id: profile.sub,
+        role: "user",
+      });
     }
-
-    const baseUsername =
-      email
-        .split("@")[0]
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "") || "user";
-
-    let username = baseUsername;
-    let counter = 2;
-
-    while (await UserModel.findOne({ username })) {
-      username = `${baseUsername}${counter}`;
-      counter++;
-    }
-
-    user = await UserModel.create({
-      username,
-      email,
-      auth0Id: profile.sub,
-      role: "user",
-    });
   }
 
-  // Generate our existing application JWT
+  // 7. Generate existing application JWT
   const token = jwt.sign(
     {
       id: user._id,
@@ -200,7 +255,7 @@ async function handleAuth0Callback(req, res, session) {
     }
   );
 
-  // Set the same cookie used by traditional login
+  // 8. Set existing authentication cookie
   res.cookie("token", token, {
     httpOnly: true,
     sameSite: "none",
@@ -210,6 +265,7 @@ async function handleAuth0Callback(req, res, session) {
 
   return session;
 }
+
 
 
 module.exports = { registerUser, LoginUser, logoutUser, getCurrentUser,handleAuth0Callback };
