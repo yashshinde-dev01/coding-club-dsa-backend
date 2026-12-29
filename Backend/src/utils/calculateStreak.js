@@ -1,5 +1,7 @@
 const IST_TIMEZONE = "Asia/Kolkata";
+const MILLISECONDS_PER_DAY = 86400000;
 
+// Convert a date into YYYY-MM-DD using Indian Standard Time.
 function getDateKey(date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: IST_TIMEZONE,
@@ -15,9 +17,11 @@ function getDateKey(date) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+// Convert YYYY-MM-DD into a comparable day number.
 function getDayNumber(dateKey) {
   return Math.floor(
-    Date.parse(`${dateKey}T00:00:00.000Z`) / 86400000
+    Date.parse(`${dateKey}T00:00:00.000Z`) /
+      MILLISECONDS_PER_DAY
   );
 }
 
@@ -25,11 +29,18 @@ function calculateStreak(progressRecords) {
   const today = getDateKey(new Date());
   const todayNumber = getDayNumber(today);
 
-  // Get unique calendar dates on which questions were solved.
+  // Keep only valid completion dates, convert to IST date keys,
+  // remove duplicates, and exclude future dates.
   const completedDates = [
     ...new Set(
       progressRecords
-        .map((record) => getDateKey(record.solvedAt))
+        .filter(
+          (record) =>
+            record.solvedAt &&
+            !Number.isNaN(new Date(record.solvedAt).getTime())
+        )
+        .map((record) => getDateKey(new Date(record.solvedAt)))
+        .filter((dateKey) => getDayNumber(dateKey) <= todayNumber)
     ),
   ]
     .map(getDayNumber)
@@ -45,6 +56,7 @@ function calculateStreak(progressRecords) {
   let longestStreak = 1;
   let streak = 1;
 
+  // Calculate the longest historical streak.
   for (let i = 1; i < completedDates.length; i++) {
     if (completedDates[i] === completedDates[i - 1] + 1) {
       streak++;
@@ -55,8 +67,8 @@ function calculateStreak(progressRecords) {
     longestStreak = Math.max(longestStreak, streak);
   }
 
-  // A streak remains active if the last completion was today
-  // or yesterday. It resets after a full missed day.
+  // Current streak remains active if the user solved today
+  // or yesterday. Otherwise, it resets to zero.
   let currentStreak = 0;
 
   const lastCompletedDay = completedDates[completedDates.length - 1];
