@@ -138,20 +138,20 @@ async function getCurrentUser(req, res) {
 async function handleAuth0Callback(req, res, session) {
   const profile = req.oidc.user;
 
-  // 1. Verify Auth0 identity
+  // verify Auth0 identity
   if (!profile || !profile.sub) {
     throw new ApiError(401, "Invalid Google identity");
   }
 
-  // 2. Accept only verified email addresses
+  //  Accept only verified email adresses
   if (!profile.email || profile.email_verified !== true) {
     throw new ApiError(403, "Please verify your Google email");
   }
 
-  // 3. Normalize email
+  //  Normalize email
   const email = profile.email.toLowerCase().trim();
 
-  // 4. First check whether this Google identity
+  //  First check whether this Google identity
   // is already linked to an account
   let user = await UserModel.findOne({
     auth0Id: profile.sub,
@@ -172,7 +172,7 @@ async function handleAuth0Callback(req, res, session) {
     });
 
     if (existingUser) {
-      // Never overwrite a different linked identity
+      // never overwite a different linked identity
       if (
         existingUser.auth0Id &&
         existingUser.auth0Id !== profile.sub
@@ -183,8 +183,8 @@ async function handleAuth0Callback(req, res, session) {
         );
       }
 
-      // 5. Link Google identity to existing account
-      // Only update auth0Id. Preserve all other fields.
+      //  link Google identity to existing account
+      // Only update auth0Id. pereserve all other fields.
       user = await UserModel.findOneAndUpdate(
         {
           _id: existingUser._id,
@@ -219,7 +219,7 @@ async function handleAuth0Callback(req, res, session) {
         }
       }
     } else {
-      // 6. No existing account: create a new student
+      //  No existing account:create a new student
       const baseUsername =
         email
           .split("@")[0]
@@ -243,7 +243,7 @@ async function handleAuth0Callback(req, res, session) {
     }
   }
 
-  // 7. Generate existing application JWT
+  // Generate existing application JWT
   const token = jwt.sign(
     {
       id: user._id,

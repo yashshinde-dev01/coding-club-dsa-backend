@@ -9,6 +9,7 @@ const progressrouter = require("../src/router/progess.route");
 const { auth } = require("express-openid-connect");
 const { handleAuth0Callback } = require("../src/controllers/auth.controllers");
 const coinsrouter = require("../src/router/coins.route");
+const revisionSheetRoutes = require("./router/revisionSheet.route.js");
 
 const app = express();
 
@@ -87,6 +88,7 @@ app.use("/api/auth", authrouter);
 app.use("/api/questions", questionrouter);
 app.use("/api/progress", progressrouter);
 app.use("/api/coins", coinsrouter);
+app.use("/api/revision-sheet", revisionSheetRoutes);
 
 app.use(errorHandler);
 
